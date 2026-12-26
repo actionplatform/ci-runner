@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd "$1"
 log="$RUNNER_TEMP/check.log"
-export JENKINS_HOME="$RUNNER_TEMP/jenkins" BASE_REF="${BASE:-origin/master}" WORKERS=4
+export JENKINS_HOME="$RUNNER_TEMP/jenkins" BASE_REF="${BASE:-origin/master}"
 mkdir -p "$JENKINS_HOME"
 
 python_checks() {
