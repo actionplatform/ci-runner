@@ -1,0 +1,82 @@
+name: images
+run-name: images ${{ inputs.version }}${{ inputs.dry_run && ' (dry run)' || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release tag, api/vX.Y.Z or web/vX.Y.Z
+        required: true
+        type: string
+      dry_run:
+        description: Build without publishing
+        default: false
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: images-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - id: plan
+        env:
+          VERSION: ${{ inputs.version }}
+        run: scripts/plan.sh >> "$GITHUB_OUTPUT"
+
+  image:
+    needs: plan
+    name: ${{ matrix.image }}${{ matrix.suffix }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: source
+        env:
+          DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          REF: ${{ inputs.version }}
+        run: scripts/source.sh "$RUNNER_TEMP/source"
+
+      - name: login
+        if: ${{ !inputs.dry_run }}
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: printf '%s' "$DOCKERHUB_TOKEN" | docker login --username actionplatformio --password-stdin > /dev/null 2>&1
+
+      - name: build
+        env:
+          IMAGE: ${{ matrix.image }}
+          TARGET: ${{ matrix.target }}
+          PLUGINS: ${{ matrix.plugins }}
+          SUFFIX: ${{ matrix.suffix }}
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: scripts/image.sh "$RUNNER_TEMP/source"
+
+      - name: logout
+        if: always()
+        run: docker logout > /dev/null 2>&1
