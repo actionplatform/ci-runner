@@ -17,6 +17,12 @@ gh workflow run images.yml -R actionplatform/ci-runner -f version=web/v1.2.3
 
 An `api` release builds `api` and `worker`, each in a full and a `-core` variant. A `web` release builds `web`. A tag that is already published is left as it is.
 
+`synapse-web-image` builds one release of `synapse-web` and publishes it to `ghcr.io/actionplatform/synapse-web`; `dry_run` is on by default.
+
+```bash
+gh workflow run synapse-web-image.yml -R actionplatform/ci-runner -f version=vX.Y.Z -f dry_run=false
+```
+
 ## Checks
 
 `checks` runs the `web`, `encoding` and `api` checks on one commit, merged with the default branch or with the `base` commit given. The run name is `checks <commit>`, and each check is one job. The `api` shards run side by side, and the job `api` is green when every shard is.

@@ -1,0 +1,65 @@
+name: synapse-web-image
+run-name: synapse-web-image ${{ inputs.version }}${{ inputs.dry_run && ' (dry run)' || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release tag, vX.Y.Z; a dry run also takes a branch
+        required: true
+        type: string
+      dry_run:
+        description: Build without publishing
+        default: true
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: synapse-web-image-${{ inputs.version }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  REPOSITORY: synapse-web
+  DEFAULT_BRANCH: main
+
+jobs:
+  image:
+    if: github.ref == 'refs/heads/main'
+    name: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: synapse-web
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: source
+        env:
+          DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          REF: ${{ inputs.version }}
+        run: scripts/source.sh "$RUNNER_TEMP/source"
+
+      - name: login
+        if: ${{ !inputs.dry_run }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin > /dev/null 2>&1
+
+      - name: build
+        env:
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: scripts/web-image.sh "$RUNNER_TEMP/source"
+
+      - name: logout
+        if: always()
+        run: docker logout ghcr.io > /dev/null 2>&1
