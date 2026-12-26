@@ -2,7 +2,8 @@
 set -euo pipefail
 
 target="$1"
-origin=git@github.com:actionplatform/action-platform.git
+origin="git@github.com:actionplatform/${REPOSITORY:-action-platform}.git"
+branch="origin/${DEFAULT_BRANCH:-master}"
 keys="$(mktemp -d)"
 trap 'rm -rf "$keys"' EXIT
 
@@ -16,16 +17,16 @@ release() {
 }
 
 commit() {
-  local base="${BASE:-origin/master}"
+  local base="${BASE:-$branch}"
 
   [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || return 1
-  [[ "$base" =~ ^([0-9a-f]{40}|origin/master)$ ]] || return 1
+  [[ "$base" = "$branch" || "$base" =~ ^[0-9a-f]{40}$ ]] || return 1
 
   git clone --quiet --no-checkout "$origin" "$target" || return 1
   [ -n "$(git -C "$target" branch --remotes --contains "$COMMIT")" ] || return 1
-  git -C "$target" merge-base --is-ancestor "$base" origin/master || return 1
+  git -C "$target" merge-base --is-ancestor "$base" "$branch" || return 1
 
-  if [ "$SCOPE" = affected ] && git -C "$target" merge-base --is-ancestor "$COMMIT" "$base"; then
+  if [ "${SCOPE:-full}" = affected ] && git -C "$target" merge-base --is-ancestor "$COMMIT" "$base"; then
     echo "a commit its base already holds needs the full scope" >&3
     return 1
   fi

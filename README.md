@@ -29,9 +29,17 @@ gh workflow run checks.yml -R actionplatform/ci-runner -f commit=<full sha>
 
 A branch of the source repository must contain the commit, so a fork never runs here.
 
+## Other repositories
+
+| Workflow | Checks |
+|---|---|
+| `action-platform-mcp` | the launcher on Linux, Windows and macOS; the plugin tests, versions, skills and build |
+
+Each one takes `commit`, reads its repository with a key of its own and has an environment of its own.
+
 ## Rules
 
 - Workflows start only by `workflow_dispatch`, and only on `main`.
-- Secrets live in the `release` and `checks` environments, which accept only `main`. Publishing credentials exist only in `release`.
+- Secrets live in environments that accept only `main`. Publishing credentials exist only in `release`.
 - The source is read with a read-only deploy key.
 - Logs show the result and the duration, never the build output.
