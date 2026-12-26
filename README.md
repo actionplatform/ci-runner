@@ -19,13 +19,15 @@ An `api` release builds `api` and `worker`, each in a full and a `-core` variant
 
 ## Checks
 
-`checks` runs the `web`, `encoding` and `api` checks on one commit, merged with the default branch or with the `base` commit given. The run name is `checks <commit>`, and each check is one job.
+`checks` runs the `web`, `encoding` and `api` checks on one commit, merged with the default branch or with the `base` commit given. The run name is `checks <commit>`, and each check is one job. The `api` shards run side by side, and the job `api` is green when every shard is.
 
 ```bash
 gh workflow run checks.yml -R actionplatform/ci-runner -f commit=<full sha>
 ```
 
-The commit must be the tip of a branch of the source repository, so a fork never runs here.
+`scope=affected`, the default, runs the tests the commit reaches; `scope=full` runs every test and is required for a commit its base already holds, such as one of the default branch.
+
+A branch of the source repository must contain the commit, so a fork never runs here.
 
 ## Rules
 

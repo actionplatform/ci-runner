@@ -21,11 +21,15 @@ commit() {
   [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || return 1
   [[ "$base" =~ ^([0-9a-f]{40}|origin/master)$ ]] || return 1
 
-  git ls-remote --heads "$origin" > "$keys/heads" || return 1
-  grep -q "^$COMMIT" "$keys/heads" || return 1
-
   git clone --quiet --no-checkout "$origin" "$target" || return 1
+  [ -n "$(git -C "$target" branch --remotes --contains "$COMMIT")" ] || return 1
   git -C "$target" merge-base --is-ancestor "$base" origin/master || return 1
+
+  if [ "$SCOPE" = affected ] && git -C "$target" merge-base --is-ancestor "$COMMIT" "$base"; then
+    echo "a commit its base already holds needs the full scope" >&3
+    return 1
+  fi
+
   git -C "$target" checkout --quiet --detach "$COMMIT" || return 1
   git -C "$target" -c user.name=ci -c user.email=ci@actionplatform.io merge --quiet --no-edit "$base"
 }
@@ -36,7 +40,7 @@ else
   read_source=release
 fi
 
-if ! "$read_source" > "$keys/git.log" 2>&1; then
+if ! "$read_source" 3>&2 > "$keys/git.log" 2>&1; then
   echo "could not read the source" >&2
   exit 1
 fi
