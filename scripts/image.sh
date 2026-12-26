@@ -28,6 +28,10 @@ if [ -n "$TARGET" ]; then
   args+=(--target "$TARGET")
 fi
 
+if [ "$TARGET" = worker ]; then
+  args+=(--build-context "images-base=$RUNNER_TEMP/images-base")
+fi
+
 if [ "$PLUGINS" = none ]; then
   args+=(--build-arg "PLUGINS=none")
 fi
