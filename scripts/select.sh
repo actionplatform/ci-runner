@@ -27,7 +27,7 @@ touches() {
 }
 
 steps() {
-  printf '(ci|jenkins)/steps/(common|setup|%s)\\.sh' "$1"
+  printf 'ci/steps/(common|setup|%s)\\.sh' "$1"
 }
 
 if [ "$CHECKS" = tests ]; then
@@ -72,7 +72,7 @@ if [ "$release" = false ]; then
   selected+=(setup code-quality)
 fi
 
-if touches "action_platform/.*|tests/.*|pyproject\.toml|poetry\.lock|\.github/scripts/.*|(ci|jenkins)/.*\.py|$(steps 'lib|types|smoke')"; then
+if touches "action_platform/.*|tests/.*|pyproject\.toml|poetry\.lock|\.github/scripts/.*|ci/.*\.py|$(steps 'lib|types|smoke')"; then
   selected+=(types smoke encoding)
 fi
 
@@ -84,7 +84,7 @@ if touches "apps/web/.*|$(steps web)"; then
   selected+=(web)
 fi
 
-if touches "apps/api/.*|action_platform/.*|pyproject\.toml|poetry\.lock|\.importlinter|(ci|jenkins)/select_tests\.py|$(steps 'api|api_types')"; then
+if touches "apps/api/.*|action_platform/.*|pyproject\.toml|poetry\.lock|\.importlinter|ci/select_tests\.py|$(steps 'api|api_types')"; then
   selected+=(api-types api)
 fi
 
