@@ -13,7 +13,13 @@ echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH
 export GIT_SSH_COMMAND="ssh -i $keys/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$keys/known_hosts"
 
 release() {
-  git clone --quiet --depth 1 --branch "$REF" "$origin" "$target"
+  local depth=(--depth 1)
+
+  if [ "${HISTORY:-}" = full ]; then
+    depth=()
+  fi
+
+  git clone --quiet "${depth[@]}" --branch "$REF" "$origin" "$target"
 }
 
 commit() {
