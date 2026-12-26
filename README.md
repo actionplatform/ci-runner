@@ -33,6 +33,12 @@ gh workflow run checks.yml -R actionplatform/ci-runner -f commit=<full sha>
 
 `scope=affected`, the default, runs the tests the commit reaches; `scope=full` runs every test and is required for a commit its base already holds, such as one of the default branch.
 
+`checks=all` runs every check instead: `conventional-commit`, `gitflow`, `trivy`, `plugin-lock`, `setup`, `code-quality`, `types`, `smoke`, `deploy`, `api-types`, `web`, `encoding` and `api`. With `pull`, the number of the pull request, only the checks its files need run, a newer run of the same pull request stops the older one, and a commit no branch ends at is refused. A release branch runs every check unless its base already passed a full run. Without `pull` every check of a push runs.
+
+```bash
+gh workflow run checks.yml -R actionplatform/ci-runner -f commit=<full sha> -f checks=all -f pull=<number>
+```
+
 A branch of the source repository must contain the commit, so a fork never runs here.
 
 ## Other repositories
