@@ -1,5 +1,5 @@
 name: checks
-run-name: checks ${{ inputs.commit }}
+run-name: checks ${{ inputs.commit }}${{ inputs.checks == 'all' && inputs.pull == '' && ' full' || '' }}
 
 on:
   workflow_dispatch:
@@ -19,16 +19,64 @@ on:
         options:
           - affected
           - full
+      checks:
+        description: The web, encoding and api tests, or every check the commit needs
+        default: tests
+        type: choice
+        options:
+          - tests
+          - all
+      pull:
+        description: Pull request the commit is the head of; empty checks the commit as a push
+        required: false
+        type: string
 
 permissions: {}
 
 concurrency:
-  group: checks-${{ inputs.commit }}
+  group: checks-${{ inputs.pull || inputs.commit }}
   cancel-in-progress: true
 
 jobs:
-  check:
+  plan:
     if: github.ref == 'refs/heads/main'
+    name: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: checks
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      base: ${{ steps.select.outputs.base }}
+      scope: ${{ steps.select.outputs.scope }}
+      selected: ${{ steps.select.outputs.selected }}
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: source
+        env:
+          DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          COMMIT: ${{ inputs.commit }}
+          BASE: ${{ inputs.base }}
+        run: scripts/source.sh "$RUNNER_TEMP/source"
+
+      - name: select
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECKS: ${{ inputs.checks }}
+          PULL: ${{ inputs.pull }}
+          COMMIT: ${{ inputs.commit }}
+          BASE: ${{ inputs.base }}
+          SCOPE: ${{ inputs.scope }}
+        run: scripts/select.sh "$RUNNER_TEMP/source" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: plan
     name: ${{ matrix.check }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -38,9 +86,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check:
-          - web
-          - encoding
+        check: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -56,19 +102,33 @@ jobs:
         env:
           DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
           COMMIT: ${{ inputs.commit }}
-          BASE: ${{ inputs.base }}
-          SCOPE: ${{ inputs.scope }}
+          BASE: ${{ needs.plan.outputs.base }}
+          SCOPE: ${{ needs.plan.outputs.scope }}
         run: scripts/source.sh "$RUNNER_TEMP/source"
+
+      - name: plugin index
+        if: matrix.check == 'plugin-lock'
+        env:
+          DEPLOY_KEY: ${{ secrets.PLUGINS_DEPLOY_KEY }}
+          REPOSITORY: plugins-index
+          REF: main
+        run: scripts/source.sh "$RUNNER_TEMP/source/.plugins-index"
+
+      - name: trivy
+        if: matrix.check == 'trivy'
+        run: scripts/tool.sh trivy https://github.com/aquasecurity/trivy/releases/download/v0.70.0/trivy_0.70.0_Linux-64bit.tar.gz 8b4376d5d6befe5c24d503f10ff136d9e0c49f9127a4279fd110b727929a5aa9
 
       - name: check
         env:
           CHECK: ${{ matrix.check }}
-          SCOPE: ${{ inputs.scope }}
-          BASE: ${{ inputs.base }}
+          COMMIT: ${{ inputs.commit }}
+          SCOPE: ${{ needs.plan.outputs.scope }}
+          BASE: ${{ needs.plan.outputs.base }}
         run: scripts/check.sh "$RUNNER_TEMP/source"
 
   shard:
-    if: github.ref == 'refs/heads/main'
+    if: contains(fromJSON(needs.plan.outputs.selected), 'api')
+    needs: plan
     name: api ${{ matrix.shard }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -88,20 +148,20 @@ jobs:
         env:
           DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
           COMMIT: ${{ inputs.commit }}
-          BASE: ${{ inputs.base }}
-          SCOPE: ${{ inputs.scope }}
+          BASE: ${{ needs.plan.outputs.base }}
+          SCOPE: ${{ needs.plan.outputs.scope }}
         run: scripts/source.sh "$RUNNER_TEMP/source"
 
       - name: check
         env:
           CHECK: api
-          SCOPE: ${{ inputs.scope }}
-          BASE: ${{ inputs.base }}
+          SCOPE: ${{ needs.plan.outputs.scope }}
+          BASE: ${{ needs.plan.outputs.base }}
           SHARDS: ${{ matrix.shard }}
         run: scripts/check.sh "$RUNNER_TEMP/source"
 
   api:
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.shard.result != 'skipped' }}
     needs: shard
     name: api
     runs-on: ubuntu-24.04
