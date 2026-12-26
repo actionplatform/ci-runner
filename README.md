@@ -36,6 +36,7 @@ A branch of the source repository must contain the commit, so a fork never runs 
 | `action-platform-mcp` | the launcher on Linux, Windows and macOS; the plugin tests, versions, skills and build |
 | `plugins-index` | the index is current, the commit messages and branch name, the vulnerability scan |
 | `load-tests` | k6 reads every script |
+| `synapse-web` | the types, the production build, the commit messages and branch name, the vulnerability scan |
 
 Each one takes `commit`, reads its repository with a key of its own and has an environment of its own.
 

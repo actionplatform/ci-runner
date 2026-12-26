@@ -1,0 +1,114 @@
+name: synapse-web
+run-name: synapse-web ${{ inputs.commit }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full commit SHA held by a branch
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: synapse-web-${{ inputs.commit }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  REPOSITORY: synapse-web
+  DEFAULT_BRANCH: main
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    name: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: synapse-web
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: source
+        env:
+          DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          COMMIT: ${{ inputs.commit }}
+        run: scripts/source.sh source
+
+      - name: install
+        working-directory: source
+        run: ../scripts/quiet.sh install npm ci
+
+      - name: typecheck
+        working-directory: source
+        run: ../scripts/quiet.sh typecheck npm run typecheck
+
+      - name: build
+        working-directory: source
+        run: ../scripts/quiet.sh build npm run build
+
+  commits:
+    if: github.ref == 'refs/heads/main'
+    name: commits
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: synapse-web
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: source
+        env:
+          DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          COMMIT: ${{ inputs.commit }}
+        run: scripts/source.sh source
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: actionplatform/ci-scripts
+          ref: b9a0b15ab7e9a6291b829e9094eea3bc255d5dfe
+          path: gates
+          persist-credentials: false
+
+      - name: gates
+        working-directory: source
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: ../scripts/quiet.sh gates ../scripts/gates.sh ../gates
+
+  vulnerabilities:
+    if: github.ref == 'refs/heads/main'
+    name: vulnerabilities
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: synapse-web
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: source
+        env:
+          DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          COMMIT: ${{ inputs.commit }}
+        run: scripts/source.sh source
+
+      - name: trivy
+        run: scripts/tool.sh trivy https://github.com/aquasecurity/trivy/releases/download/v0.70.0/trivy_0.70.0_Linux-64bit.tar.gz 8b4376d5d6befe5c24d503f10ff136d9e0c49f9127a4279fd110b727929a5aa9
+
+      - name: scan
+        working-directory: source
+        run: ../scripts/quiet.sh scan trivy fs --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 .
