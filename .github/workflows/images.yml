@@ -61,12 +61,6 @@ jobs:
           REF: ${{ inputs.version }}
         run: scripts/source.sh "$RUNNER_TEMP/source"
 
-      - name: images-base
-        if: matrix.target == 'worker'
-        env:
-          DEPLOY_KEY: ${{ secrets.IMAGES_BASE_DEPLOY_KEY }}
-        run: scripts/ap_build.sh "$RUNNER_TEMP/source" "$RUNNER_TEMP/images-base"
-
       - name: login
         if: ${{ !inputs.dry_run }}
         env:
