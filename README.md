@@ -23,6 +23,14 @@ An `api` release builds `api` and `worker`, each in a full and a `-core` variant
 gh workflow run synapse-web-image.yml -R actionplatform/ci-runner -f version=vX.Y.Z -f dry_run=false
 ```
 
+## Package
+
+`pypi` builds the `action-platform` package from a release tag and publishes it to PyPI with trusted publishing, from the `pypi` environment. `dry_run` is on by default. A file PyPI already has is left as it is.
+
+```bash
+gh workflow run pypi.yml -R actionplatform/ci-runner -f version=vX.Y.Z -f dry_run=false
+```
+
 ## Checks
 
 `checks` runs the `web`, `encoding` and `api` checks on one commit, merged with the default branch or with the `base` commit given. The run name is `checks <commit>`, and each check is one job. The `api` shards run side by side, and the job `api` is green when every shard is.
