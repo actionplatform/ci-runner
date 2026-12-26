@@ -112,3 +112,22 @@ jobs:
       - name: scan
         working-directory: source
         run: ../scripts/quiet.sh scan trivy fs --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 .
+
+  report:
+    if: always() && github.ref == 'refs/heads/main'
+    name: report
+    needs: [build, commits, vulnerabilities]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: synapse-web
+    permissions: {}
+    steps:
+      - name: status
+        env:
+          GH_TOKEN: ${{ secrets.STATUS_TOKEN }}
+          COMMIT: ${{ inputs.commit }}
+          STATE: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')) && 'failure' || 'success' }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          gh api --silent "repos/actionplatform/synapse-web/statuses/$COMMIT" -f state="$STATE" -f context=ci-runner -f target_url="$RUN"
