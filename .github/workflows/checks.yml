@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       commit:
-        description: Full commit SHA at the tip of a branch
+        description: Full commit SHA held by a branch
         required: true
         type: string
       base:
