@@ -12,6 +12,10 @@ on:
         description: Build without publishing
         default: true
         type: boolean
+      probe:
+        description: Publish an empty image to check the package is private
+        default: false
+        type: boolean
 
 permissions: {}
 
@@ -36,25 +40,30 @@ jobs:
     environment: synapse-web
     permissions:
       contents: read
-      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
       - name: source
+        if: ${{ !inputs.probe }}
         env:
           DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
           REF: ${{ inputs.version }}
         run: scripts/source.sh "$RUNNER_TEMP/source"
 
       - name: login
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.dry_run || inputs.probe }}
         env:
-          TOKEN: ${{ github.token }}
+          TOKEN: ${{ secrets.GHCR_TOKEN }}
         run: printf '%s' "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin > /dev/null 2>&1
 
+      - name: probe
+        if: ${{ inputs.probe }}
+        run: scripts/probe.sh
+
       - name: build
+        if: ${{ !inputs.probe }}
         env:
           VERSION: ${{ inputs.version }}
           DRY_RUN: ${{ inputs.dry_run }}
