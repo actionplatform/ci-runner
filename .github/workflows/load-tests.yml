@@ -1,0 +1,51 @@
+name: load-tests
+run-name: load-tests ${{ inputs.commit }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full commit SHA held by a branch
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: load-tests-${{ inputs.commit }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  REPOSITORY: load-tests
+  DEFAULT_BRANCH: main
+
+jobs:
+  inspect:
+    if: github.ref == 'refs/heads/main'
+    name: inspect
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: load-tests
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: source
+        env:
+          DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          COMMIT: ${{ inputs.commit }}
+        run: scripts/source.sh source
+
+      - name: k6
+        run: scripts/tool.sh k6 https://github.com/grafana/k6/releases/download/v1.0.0/k6-v1.0.0-linux-amd64.tar.gz 5eb2236bc76a3c5cced12aaf0fd76c4b1ceac5ea040c70388a3d272b46595b59
+
+      - name: scripts
+        working-directory: source
+        run: ../scripts/quiet.sh scripts ../scripts/k6.sh
