@@ -41,7 +41,6 @@ jobs:
         check:
           - web
           - encoding
-          - api
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -58,6 +57,7 @@ jobs:
           DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
           COMMIT: ${{ inputs.commit }}
           BASE: ${{ inputs.base }}
+          SCOPE: ${{ inputs.scope }}
         run: scripts/source.sh "$RUNNER_TEMP/source"
 
       - name: check
@@ -66,3 +66,47 @@ jobs:
           SCOPE: ${{ inputs.scope }}
           BASE: ${{ inputs.base }}
         run: scripts/check.sh "$RUNNER_TEMP/source"
+
+  shard:
+    if: github.ref == 'refs/heads/main'
+    name: api ${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: checks
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: source
+        env:
+          DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          COMMIT: ${{ inputs.commit }}
+          BASE: ${{ inputs.base }}
+          SCOPE: ${{ inputs.scope }}
+        run: scripts/source.sh "$RUNNER_TEMP/source"
+
+      - name: check
+        env:
+          CHECK: api
+          SCOPE: ${{ inputs.scope }}
+          BASE: ${{ inputs.base }}
+          SHARDS: ${{ matrix.shard }}
+        run: scripts/check.sh "$RUNNER_TEMP/source"
+
+  api:
+    if: ${{ !cancelled() }}
+    needs: shard
+    name: api
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULT: ${{ needs.shard.result }}
+        run: test "$RESULT" = success
