@@ -74,6 +74,5 @@ jobs:
           name: package
           path: dist
 
-      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
-        with:
-          skip-existing: true
+      - name: publish
+        run: pipx run --spec uv==0.14.0 uv publish --trusted-publishing always --check-url https://pypi.org/simple/ dist/*
