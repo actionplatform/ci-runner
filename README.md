@@ -17,6 +17,8 @@ gh workflow run images.yml -R actionplatform/ci-runner -f version=web/v1.2.3
 
 An `api` release builds `api` and `worker`, each in a full and a `-core` variant. A `web` release builds `web`. A tag that is already published is left as it is.
 
+A stable release then gets its install files, `docker-compose.yml`, `docker-compose.dokploy.yml`, `env.example` and `dokploy-template.b64`, with the images pinned to the release and the newest stable release of the other component. A dry run builds and checks them only. Attaching takes the secret `RELEASE_TOKEN` of the environment `release`; without it the run warns and ends green.
+
 `synapse-web-image` builds one release of `synapse-web` and publishes it to `ghcr.io/actionplatform/synapse-web`; `dry_run` is on by default.
 
 ```bash

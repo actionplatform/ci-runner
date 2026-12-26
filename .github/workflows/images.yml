@@ -80,3 +80,35 @@ jobs:
       - name: logout
         if: always()
         run: docker logout > /dev/null 2>&1
+
+  files:
+    needs: image
+    if: ${{ github.ref == 'refs/heads/main' && !contains(inputs.version, '-rc.') }}
+    name: install files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: source
+        env:
+          DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          REF: ${{ inputs.version }}
+          HISTORY: full
+        run: scripts/source.sh "$RUNNER_TEMP/source"
+
+      - name: files
+        run: scripts/quiet.sh files "$PWD/scripts/files.sh" "$RUNNER_TEMP/source" "$RUNNER_TEMP/files"
+
+      - name: attach
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: scripts/attach.sh "$RUNNER_TEMP/files"
