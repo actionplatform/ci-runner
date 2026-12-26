@@ -8,6 +8,10 @@ on:
         description: Full commit SHA at the tip of a branch
         required: true
         type: string
+      base:
+        description: Full SHA on the default branch to merge, its tip when empty
+        required: false
+        type: string
       scope:
         description: Tests to run
         default: affected
@@ -53,10 +57,12 @@ jobs:
         env:
           DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
           COMMIT: ${{ inputs.commit }}
+          BASE: ${{ inputs.base }}
         run: scripts/source.sh "$RUNNER_TEMP/source"
 
       - name: check
         env:
           CHECK: ${{ matrix.check }}
           SCOPE: ${{ inputs.scope }}
+          BASE: ${{ inputs.base }}
         run: scripts/check.sh "$RUNNER_TEMP/source"

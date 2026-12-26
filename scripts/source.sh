@@ -16,14 +16,18 @@ release() {
 }
 
 commit() {
+  local base="${BASE:-origin/master}"
+
   [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || return 1
+  [[ "$base" =~ ^([0-9a-f]{40}|origin/master)$ ]] || return 1
 
   git ls-remote --heads "$origin" > "$keys/heads" || return 1
   grep -q "^$COMMIT" "$keys/heads" || return 1
 
   git clone --quiet --no-checkout "$origin" "$target" || return 1
+  git -C "$target" merge-base --is-ancestor "$base" origin/master || return 1
   git -C "$target" checkout --quiet --detach "$COMMIT" || return 1
-  git -C "$target" -c user.name=ci -c user.email=ci@actionplatform.io merge --quiet --no-edit origin/master
+  git -C "$target" -c user.name=ci -c user.email=ci@actionplatform.io merge --quiet --no-edit "$base"
 }
 
 if [ -n "${COMMIT:-}" ]; then
