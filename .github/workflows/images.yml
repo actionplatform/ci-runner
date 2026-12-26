@@ -10,7 +10,7 @@ on:
         type: string
       dry_run:
         description: Build without publishing
-        default: false
+        default: true
         type: boolean
 
 permissions: {}
