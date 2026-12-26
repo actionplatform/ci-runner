@@ -1,0 +1,64 @@
+name: checks
+run-name: checks ${{ inputs.commit }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full commit SHA at the tip of a branch
+        required: true
+        type: string
+      scope:
+        description: Tests to run
+        default: affected
+        type: choice
+        options:
+          - affected
+          - full
+
+permissions: {}
+
+concurrency:
+  group: checks-${{ inputs.commit }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment:
+      name: checks
+      deployment: false
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        check:
+          - web
+          - encoding
+          - api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        if: matrix.check == 'web'
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: source
+        env:
+          DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          COMMIT: ${{ inputs.commit }}
+        run: scripts/source.sh "$RUNNER_TEMP/source"
+
+      - name: check
+        env:
+          CHECK: ${{ matrix.check }}
+          SCOPE: ${{ inputs.scope }}
+        run: scripts/check.sh "$RUNNER_TEMP/source"
