@@ -3,11 +3,17 @@ set -euo pipefail
 
 cd "$1"
 log="$RUNNER_TEMP/check.log"
-export JENKINS_HOME="$RUNNER_TEMP/jenkins" BASE_REF="${BASE:-origin/master}"
-mkdir -p "$JENKINS_HOME"
+export CI_HOME="$RUNNER_TEMP/ci" BASE_REF="${BASE:-origin/master}"
+export JENKINS_HOME="$CI_HOME"
+mkdir -p "$CI_HOME"
+steps=ci/steps
+
+if [ ! -d "$steps" ]; then
+  steps=jenkins/steps
+fi
 
 python_checks() {
-  pipx install uv && jenkins/steps/setup.sh
+  pipx install uv && "$steps"/setup.sh
 }
 
 branch_names() {
@@ -18,7 +24,7 @@ branch_names() {
       HEAD | "$target") continue ;;
     esac
 
-    HEAD_REF="$branch" BASE="$target" jenkins/steps/rules.sh gitflow || result=1
+    HEAD_REF="$branch" BASE="$target" "$steps"/rules.sh gitflow || result=1
   done
 
   return "$result"
@@ -26,19 +32,19 @@ branch_names() {
 
 run() {
   case "$CHECK" in
-    conventional-commit) jenkins/steps/rules.sh conventional-commit ;;
+    conventional-commit) "$steps"/rules.sh conventional-commit ;;
     gitflow) branch_names ;;
-    trivy) jenkins/steps/trivy.sh ;;
+    trivy) "$steps"/trivy.sh ;;
     plugin-lock) python3 .github/scripts/plugin_lock.py ;;
     setup) python_checks ;;
-    code-quality) python_checks && jenkins/steps/lint.sh ;;
-    types) python_checks && jenkins/steps/types.sh ;;
-    smoke) pipx install uv && jenkins/steps/smoke.sh ;;
-    deploy) python_checks && jenkins/steps/deploy.sh ;;
-    api-types) python_checks && jenkins/steps/api_types.sh ;;
-    web) jenkins/steps/web.sh "$SCOPE" ;;
-    encoding) python_checks && jenkins/steps/lib.sh "$SCOPE" ;;
-    api) python_checks && jenkins/steps/api.sh "$SCOPE" ;;
+    code-quality) python_checks && "$steps"/lint.sh ;;
+    types) python_checks && "$steps"/types.sh ;;
+    smoke) pipx install uv && "$steps"/smoke.sh ;;
+    deploy) python_checks && "$steps"/deploy.sh ;;
+    api-types) python_checks && "$steps"/api_types.sh ;;
+    web) "$steps"/web.sh "$SCOPE" ;;
+    encoding) python_checks && "$steps"/lib.sh "$SCOPE" ;;
+    api) python_checks && "$steps"/api.sh "$SCOPE" ;;
     *) return 1 ;;
   esac
 }
