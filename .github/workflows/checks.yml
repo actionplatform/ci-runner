@@ -30,6 +30,10 @@ on:
         description: Pull request the commit is the head of; empty checks the commit as a push
         required: false
         type: string
+      report:
+        description: Write the results on the commit, with every check
+        default: false
+        type: boolean
 
 permissions: {}
 
@@ -74,6 +78,38 @@ jobs:
           BASE: ${{ inputs.base }}
           SCOPE: ${{ inputs.scope }}
         run: scripts/select.sh "$RUNNER_TEMP/source" >> "$GITHUB_OUTPUT"
+
+  report:
+    if: ${{ !cancelled() && inputs.report && inputs.checks == 'all' && github.ref == 'refs/heads/main' }}
+    needs: plan
+    name: report
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: checks
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: statuses
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
+          COMMIT: ${{ inputs.commit }}
+          PULL: ${{ inputs.pull }}
+          PLAN: ${{ needs.plan.result }}
+          SELECTED: ${{ needs.plan.outputs.selected }}
+        run: python3 -I scripts/report.py
+
+      - name: stopped
+        if: failure() || cancelled()
+        env:
+          STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
+          COMMIT: ${{ inputs.commit }}
+        run: python3 -I scripts/report.py stopped
 
   check:
     needs: plan

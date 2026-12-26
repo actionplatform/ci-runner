@@ -1,0 +1,153 @@
+"""Write one commit status on action-platform for each check of this run, and `jenkins/pipeline` for the whole of it."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+from typing import Any
+
+API = "https://api.github.com/repos"
+SOURCE = f"{API}/actionplatform/action-platform"
+PIPELINE = "jenkins/pipeline"
+RULES = ["conventional-commit", "gitflow"]
+CHECKS = [
+    "trivy",
+    "plugin-lock",
+    "setup",
+    "code-quality",
+    "types",
+    "smoke",
+    "deploy",
+    "api-types",
+    "web",
+    "encoding",
+    "api",
+]
+STEP = 10
+WAIT = 50 * 60
+ATTEMPTS = 4
+
+
+def call(url: str, token: str, body: dict[str, Any] | None = None) -> Any:
+    request = urllib.request.Request(
+        url,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+        },
+    )
+
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as e:
+            if e.code < 500 or attempt == ATTEMPTS:
+                raise
+        except OSError:
+            if attempt == ATTEMPTS:
+                raise
+
+        time.sleep(attempt * 2)
+
+
+def run_url() -> str:
+    return f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+
+
+def context(check: str) -> str:
+    return check if check in RULES else f"jenkins/{check}"
+
+
+def post(name: str, state: str, description: str, url: str = "") -> None:
+    call(
+        f"{SOURCE}/statuses/{os.environ['COMMIT']}",
+        os.environ["STATUS_TOKEN"],
+        {
+            "context": name,
+            "state": state,
+            "description": description[:140],
+            "target_url": url or run_url(),
+        },
+    )
+    print(f"{name}: {state}", flush=True)
+
+
+def finished(checks: list[str]) -> dict[str, dict[str, Any]]:
+    """The jobs of this run that ended, by check."""
+    jobs = call(
+        f"{API}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}/jobs?per_page=100",
+        os.environ["GH_TOKEN"],
+    )["jobs"]
+
+    return {j["name"]: j for j in jobs if j["name"] in checks and j["conclusion"]}
+
+
+def follow(checks: list[str]) -> list[str]:
+    """Post each result as its job ends; the checks that did not pass."""
+    waiting = list(checks)
+    failed = []
+    deadline = time.monotonic() + WAIT
+
+    while waiting and time.monotonic() < deadline:
+        for check, job in finished(waiting).items():
+            passed = job["conclusion"] == "success"
+            post(
+                context(check),
+                "success" if passed else "failure",
+                "passed" if passed else "failed",
+                job["html_url"],
+            )
+            waiting.remove(check)
+
+            if not passed:
+                failed.append(check)
+
+        if waiting:
+            time.sleep(STEP)
+
+    for check in waiting:
+        post(context(check), "error", "no result in time")
+
+    return failed + waiting
+
+
+def report() -> None:
+    if os.environ["PLAN"] != "success":
+        post(PIPELINE, "error", "the checks could not start")
+
+        return
+
+    selected = json.loads(os.environ["SELECTED"])
+    known = [*(RULES if os.environ["PULL"] else []), *CHECKS]
+    post(PIPELINE, "pending", "running")
+
+    for check in known:
+        if check in selected:
+            post(context(check), "pending", "running")
+        else:
+            post(context(check), "success", "skipped: not affected")
+
+    failed = follow(selected)
+    names = ", ".join(context(check) for check in failed)
+    post(
+        PIPELINE,
+        "failure" if failed else "success",
+        f"failed: {names}" if failed else "passed",
+    )
+
+
+def main() -> None:
+    if sys.argv[1:] == ["stopped"]:
+        post(PIPELINE, "error", "the checks did not finish")
+    else:
+        report()
+
+
+if __name__ == "__main__":
+    main()
