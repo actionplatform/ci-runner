@@ -28,9 +28,7 @@ jobs:
     name: ${{ matrix.check }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    environment:
-      name: checks
-      deployment: false
+    environment: checks
     permissions:
       contents: read
     strategy:
