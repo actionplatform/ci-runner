@@ -1,0 +1,91 @@
+name: action-platform-mcp
+run-name: action-platform-mcp ${{ inputs.commit }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full commit SHA held by a branch
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: action-platform-mcp-${{ inputs.commit }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  REPOSITORY: action-platform-mcp
+
+jobs:
+  launcher:
+    if: github.ref == 'refs/heads/main'
+    name: launcher ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    environment: action-platform-mcp
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 20
+          package-manager-cache: false
+
+      - name: source
+        env:
+          DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          COMMIT: ${{ inputs.commit }}
+        run: scripts/source.sh source
+
+      - name: launcher
+        working-directory: source
+        run: ../scripts/quiet.sh launcher node --test test/launch.test.js
+
+  plugin:
+    if: github.ref == 'refs/heads/main'
+    name: plugin
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: action-platform-mcp
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: source
+        env:
+          DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          COMMIT: ${{ inputs.commit }}
+        run: scripts/source.sh source
+
+      - name: tests
+        working-directory: source
+        run: ../scripts/quiet.sh tests python3 -m unittest discover -s test -p test_claude_plugin.py
+
+      - name: versions
+        working-directory: source
+        run: ../scripts/quiet.sh versions python3 scripts/claude_plugin.py drift
+
+      - name: skills
+        working-directory: source
+        run: ../scripts/quiet.sh skills python3 scripts/check_skills.py
+
+      - name: build
+        working-directory: source
+        run: ../scripts/quiet.sh build python3 scripts/claude_plugin.py build "$RUNNER_TEMP/claude-plugin"
