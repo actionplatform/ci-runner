@@ -1,4 +1,4 @@
-"""Write one commit status on action-platform for each check of this run, and `jenkins/pipeline` for the whole of it."""
+"""Write one commit status on the source repository for each check of this run, and `<prefix>/pipeline` for the whole of it."""
 
 from __future__ import annotations
 
@@ -11,8 +11,10 @@ import urllib.request
 from typing import Any
 
 API = "https://api.github.com/repos"
-SOURCE = f"{API}/actionplatform/action-platform"
-PIPELINE = "jenkins/pipeline"
+REPOSITORY = os.environ.get("REPOSITORY") or "action-platform"
+SOURCE = f"{API}/actionplatform/{REPOSITORY}"
+PREFIX = os.environ.get("PREFIX") or "jenkins"
+PIPELINE = f"{PREFIX}/pipeline"
 RULES = ["conventional-commit", "gitflow"]
 CHECKS = [
     "trivy",
@@ -61,7 +63,7 @@ def run_url() -> str:
 
 
 def context(check: str) -> str:
-    return check if check in RULES else f"jenkins/{check}"
+    return check if check in RULES else f"{PREFIX}/{check}"
 
 
 def post(name: str, state: str, description: str, url: str = "") -> None:
@@ -117,6 +119,14 @@ def follow(checks: list[str]) -> list[str]:
     return failed + waiting
 
 
+def known(selected: list[str]) -> list[str]:
+    """The checks to report: those of action-platform, the skipped ones too, or the selected ones of another repository."""
+    if REPOSITORY != "action-platform":
+        return selected
+
+    return [*(RULES if os.environ["PULL"] else []), *CHECKS]
+
+
 def report() -> None:
     if os.environ["PLAN"] != "success":
         post(PIPELINE, "error", "the checks could not start")
@@ -124,10 +134,9 @@ def report() -> None:
         return
 
     selected = json.loads(os.environ["SELECTED"])
-    known = [*(RULES if os.environ["PULL"] else []), *CHECKS]
     post(PIPELINE, "pending", "running")
 
-    for check in known:
+    for check in known(selected):
         if check in selected:
             post(context(check), "pending", "running")
         else:
