@@ -66,6 +66,12 @@ Each one takes `commit`, reads its repository with a key of its own and has an e
 
 `action-platform-mcp` also takes `pull`, the number of the pull request, where a newer run stops the older one, and `report`: `true` writes each result on the commit, under `ci-runner/<check>`, and `ci-runner/pipeline` for the whole run, with the secret `STATUS_TOKEN` of its environment.
 
+`action-platform-mcp-publish` builds `master` of `action-platform-mcp` and force-pushes the `claude-plugin` branch. It takes no input. The job that pushes runs no code of the source and holds `PUBLISH_TOKEN` of the environment `action-platform-mcp-publish`.
+
+```bash
+gh workflow run action-platform-mcp-publish.yml -R actionplatform/ci-runner
+```
+
 ## Rules
 
 - Workflows start only by `workflow_dispatch`, and only on `main`.
