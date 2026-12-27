@@ -1,0 +1,87 @@
+name: action-platform-mcp-publish
+run-name: action-platform-mcp-publish
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: action-platform-mcp-publish
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  REPOSITORY: action-platform-mcp
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    name: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: action-platform-mcp
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: source
+        env:
+          DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          REF: master
+        run: scripts/source.sh source
+
+      - name: sha
+        id: sha
+        run: echo "sha=$(git -C source rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: versions
+        working-directory: source
+        run: ../scripts/quiet.sh versions python3 scripts/claude_plugin.py drift
+
+      - name: build
+        working-directory: source
+        run: ../scripts/quiet.sh build python3 scripts/claude_plugin.py build "$RUNNER_TEMP/claude-plugin"
+
+      - name: pack
+        run: tar -czf claude-plugin.tar.gz -C "$RUNNER_TEMP/claude-plugin" .
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: claude-plugin
+          path: claude-plugin.tar.gz
+          retention-days: 1
+
+  publish:
+    needs: build
+    name: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: action-platform-mcp-publish
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: claude-plugin
+
+      - name: push claude-plugin
+        env:
+          TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+          SHA: ${{ needs.build.outputs.sha }}
+        run: |
+          mkdir tree
+          tar -xzf claude-plugin.tar.gz -C tree
+          cd tree
+          git init -q -b claude-plugin
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "chore(plugin): build from ${SHA}"
+          git push -q --force "https://x-access-token:${TOKEN}@github.com/actionplatform/${REPOSITORY}.git" claude-plugin:refs/heads/claude-plugin
+          echo "claude-plugin updated from ${SHA}" >> "$GITHUB_STEP_SUMMARY"
