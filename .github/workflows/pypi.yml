@@ -74,5 +74,8 @@ jobs:
           name: package
           path: dist
 
+      - name: attest
+        run: pipx run --spec uv==0.14.0 uv tool run --exclude-newer 2026-12-27T00:00:00Z --from pypi-attestations==0.0.32 pypi-attestations sign dist/*
+
       - name: publish
         run: pipx run --spec uv==0.14.0 uv publish --trusted-publishing always --check-url https://pypi.org/simple/ dist/*
