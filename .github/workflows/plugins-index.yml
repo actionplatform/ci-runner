@@ -8,11 +8,19 @@ on:
         description: Full commit SHA held by a branch
         required: true
         type: string
+      pull:
+        description: Pull request the commit is the head of
+        required: false
+        type: string
+      report:
+        description: Write the results on the commit
+        default: false
+        type: boolean
 
 permissions: {}
 
 concurrency:
-  group: plugins-index-${{ inputs.commit }}
+  group: plugins-index-${{ inputs.pull || inputs.commit }}
   cancel-in-progress: true
 
 defaults:
@@ -24,6 +32,37 @@ env:
   DEFAULT_BRANCH: main
 
 jobs:
+  report:
+    if: ${{ !cancelled() && inputs.report && github.ref == 'refs/heads/main' }}
+    name: report
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: plugins-index
+    permissions:
+      actions: read
+      contents: read
+    env:
+      PREFIX: ci-runner
+      COMMIT: ${{ inputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: statuses
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
+          PLAN: success
+          SELECTED: '["index", "commits", "vulnerabilities"]'
+        run: python3 -I scripts/report.py
+
+      - name: stopped
+        if: failure() || cancelled()
+        env:
+          STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
+        run: python3 -I scripts/report.py stopped
+
   index:
     if: github.ref == 'refs/heads/main'
     name: index
