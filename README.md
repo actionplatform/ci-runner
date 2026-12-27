@@ -64,6 +64,8 @@ A branch of the source repository must contain the commit, so a fork never runs 
 
 Each one takes `commit`, reads its repository with a key of its own and has an environment of its own.
 
+`action-platform-mcp` also takes `pull`, the number of the pull request, where a newer run stops the older one, and `report`: `true` writes each result on the commit, under `ci-runner/<check>`, and `ci-runner/pipeline` for the whole run, with the secret `STATUS_TOKEN` of its environment.
+
 ## Rules
 
 - Workflows start only by `workflow_dispatch`, and only on `main`.
