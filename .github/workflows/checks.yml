@@ -79,15 +79,14 @@ jobs:
           SCOPE: ${{ inputs.scope }}
         run: scripts/select.sh "$RUNNER_TEMP/source" >> "$GITHUB_OUTPUT"
 
-  report:
-    if: ${{ !cancelled() && inputs.report && inputs.checks == 'all' && github.ref == 'refs/heads/main' }}
+  start:
+    if: ${{ inputs.report && inputs.checks == 'all' && github.ref == 'refs/heads/main' }}
     needs: plan
-    name: report
+    name: start
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 5
     environment: checks
     permissions:
-      actions: read
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -96,20 +95,10 @@ jobs:
 
       - name: statuses
         env:
-          GH_TOKEN: ${{ github.token }}
           STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
           COMMIT: ${{ inputs.commit }}
-          PULL: ${{ inputs.pull }}
-          PLAN: ${{ needs.plan.result }}
           SELECTED: ${{ needs.plan.outputs.selected }}
-        run: python3 -I scripts/report.py
-
-      - name: stopped
-        if: failure() || cancelled()
-        env:
-          STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
-          COMMIT: ${{ inputs.commit }}
-        run: python3 -I scripts/report.py stopped
+        run: python3 -I scripts/report.py start
 
   check:
     needs: plan
@@ -206,3 +195,35 @@ jobs:
       - env:
           RESULT: ${{ needs.shard.result }}
         run: test "$RESULT" = success
+
+  report:
+    if: ${{ !cancelled() && inputs.report && inputs.checks == 'all' && github.ref == 'refs/heads/main' }}
+    needs: [plan, start, check, shard, api]
+    name: report
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: checks
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: statuses
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
+          COMMIT: ${{ inputs.commit }}
+          PULL: ${{ inputs.pull }}
+          PLAN: ${{ needs.plan.result }}
+          SELECTED: ${{ needs.plan.outputs.selected }}
+        run: python3 -I scripts/report.py end
+
+      - name: stopped
+        if: failure()
+        env:
+          STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
+          COMMIT: ${{ inputs.commit }}
+        run: python3 -I scripts/report.py stopped

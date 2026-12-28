@@ -31,14 +31,13 @@ env:
   REPOSITORY: action-platform-mcp
 
 jobs:
-  report:
-    if: ${{ !cancelled() && inputs.report && github.ref == 'refs/heads/main' }}
-    name: report
+  start:
+    if: ${{ inputs.report && github.ref == 'refs/heads/main' }}
+    name: start
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 5
     environment: action-platform-mcp
     permissions:
-      actions: read
       contents: read
     env:
       PREFIX: ci-runner
@@ -50,17 +49,9 @@ jobs:
 
       - name: statuses
         env:
-          GH_TOKEN: ${{ github.token }}
           STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
-          PLAN: success
           SELECTED: '["launcher ubuntu-latest", "launcher windows-latest", "launcher macos-latest", "plugin"]'
-        run: python3 -I scripts/report.py
-
-      - name: stopped
-        if: failure() || cancelled()
-        env:
-          STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
-        run: python3 -I scripts/report.py stopped
+        run: python3 -I scripts/report.py start
 
   launcher:
     if: github.ref == 'refs/heads/main'
@@ -128,3 +119,35 @@ jobs:
       - name: build
         working-directory: source
         run: ../scripts/quiet.sh build python3 scripts/claude_plugin.py build "$RUNNER_TEMP/claude-plugin"
+
+  report:
+    if: ${{ !cancelled() && inputs.report && github.ref == 'refs/heads/main' }}
+    name: report
+    needs: [start, launcher, plugin]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: action-platform-mcp
+    permissions:
+      actions: read
+      contents: read
+    env:
+      PREFIX: ci-runner
+      COMMIT: ${{ inputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: statuses
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
+          PLAN: success
+          SELECTED: '["launcher ubuntu-latest", "launcher windows-latest", "launcher macos-latest", "plugin"]'
+        run: python3 -I scripts/report.py end
+
+      - name: stopped
+        if: failure()
+        env:
+          STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
+        run: python3 -I scripts/report.py stopped

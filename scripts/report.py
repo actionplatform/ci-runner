@@ -1,4 +1,4 @@
-"""Write one commit status on the source repository for each check of this run, and `<prefix>/pipeline` for the whole of it."""
+"""Write one commit status on the source repository for each check of this run, and `<prefix>/pipeline` for the whole of it: pending with `start`, the results with `end`."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ CHECKS = [
     "api",
 ]
 STEP = 10
-WAIT = 50 * 60
+WAIT = 2 * 60
 ATTEMPTS = 4
 
 
@@ -91,7 +91,7 @@ def finished(checks: list[str]) -> dict[str, dict[str, Any]]:
 
 
 def follow(checks: list[str]) -> list[str]:
-    """Post each result as its job ends; the checks that did not pass."""
+    """Post the result of each job, which the host may list a moment after it ended; the checks that did not pass."""
     waiting = list(checks)
     failed = []
     deadline = time.monotonic() + WAIT
@@ -127,19 +127,23 @@ def known(selected: list[str]) -> list[str]:
     return [*(RULES if os.environ["PULL"] else []), *CHECKS]
 
 
-def report() -> None:
+def start() -> None:
+    post(PIPELINE, "pending", "running")
+
+    for check in json.loads(os.environ["SELECTED"]):
+        post(context(check), "pending", "running")
+
+
+def end() -> None:
     if os.environ["PLAN"] != "success":
         post(PIPELINE, "error", "the checks could not start")
 
         return
 
     selected = json.loads(os.environ["SELECTED"])
-    post(PIPELINE, "pending", "running")
 
     for check in known(selected):
-        if check in selected:
-            post(context(check), "pending", "running")
-        else:
+        if check not in selected:
             post(context(check), "success", "skipped: not affected")
 
     failed = follow(selected)
@@ -151,11 +155,12 @@ def report() -> None:
     )
 
 
+def stopped() -> None:
+    post(PIPELINE, "error", "the results could not be written")
+
+
 def main() -> None:
-    if sys.argv[1:] == ["stopped"]:
-        post(PIPELINE, "error", "the checks did not finish")
-    else:
-        report()
+    {"start": start, "end": end, "stopped": stopped}[sys.argv[1]]()
 
 
 if __name__ == "__main__":
