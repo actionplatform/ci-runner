@@ -49,7 +49,7 @@ gh workflow run checks.yml -R actionplatform/ci-runner -f commit=<full sha>
 gh workflow run checks.yml -R actionplatform/ci-runner -f commit=<full sha> -f checks=all -f pull=<number>
 ```
 
-`report=true` with `checks=all` writes each result on the commit as it arrives, under the contexts `conventional-commit`, `gitflow` and `jenkins/<check>`, and `jenkins/pipeline` for the whole run. A check the files do not need reports success as *skipped*. The job that reports holds the only status credential and runs no code of the source.
+`report=true` with `checks=all` marks each check pending on the commit when the run starts and writes the results when all of them ended, under the contexts `conventional-commit`, `gitflow` and `jenkins/<check>`, and `jenkins/pipeline` for the whole run. A check the files do not need reports success as *skipped*. The two short jobs that write them, `start` and `report`, hold the only status credential and run no code of the source; neither keeps a runner while the checks run.
 
 A branch of the source repository must contain the commit, so a fork never runs here.
 
