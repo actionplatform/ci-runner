@@ -97,7 +97,6 @@ jobs:
         env:
           STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
           COMMIT: ${{ inputs.commit }}
-          PULL: ${{ inputs.pull }}
           SELECTED: ${{ needs.plan.outputs.selected }}
         run: python3 -I scripts/report.py start
 
@@ -217,6 +216,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
           COMMIT: ${{ inputs.commit }}
+          PULL: ${{ inputs.pull }}
           PLAN: ${{ needs.plan.result }}
           SELECTED: ${{ needs.plan.outputs.selected }}
         run: python3 -I scripts/report.py end
+
+      - name: stopped
+        if: failure()
+        env:
+          STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
+          COMMIT: ${{ inputs.commit }}
+        run: python3 -I scripts/report.py stopped

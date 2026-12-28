@@ -128,14 +128,10 @@ def known(selected: list[str]) -> list[str]:
 
 
 def start() -> None:
-    selected = json.loads(os.environ["SELECTED"])
     post(PIPELINE, "pending", "running")
 
-    for check in known(selected):
-        if check in selected:
-            post(context(check), "pending", "running")
-        else:
-            post(context(check), "success", "skipped: not affected")
+    for check in json.loads(os.environ["SELECTED"]):
+        post(context(check), "pending", "running")
 
 
 def end() -> None:
@@ -144,7 +140,13 @@ def end() -> None:
 
         return
 
-    failed = follow(json.loads(os.environ["SELECTED"]))
+    selected = json.loads(os.environ["SELECTED"])
+
+    for check in known(selected):
+        if check not in selected:
+            post(context(check), "success", "skipped: not affected")
+
+    failed = follow(selected)
     names = ", ".join(context(check) for check in failed)
     post(
         PIPELINE,
@@ -153,8 +155,12 @@ def end() -> None:
     )
 
 
+def stopped() -> None:
+    post(PIPELINE, "error", "the results could not be written")
+
+
 def main() -> None:
-    {"start": start, "end": end}[sys.argv[1]]()
+    {"start": start, "end": end, "stopped": stopped}[sys.argv[1]]()
 
 
 if __name__ == "__main__":
